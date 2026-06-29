@@ -317,36 +317,63 @@ class NotificationService : NotificationListenerService() {
         val extras = sbn.notification.extras
 
         /*
-         * TITLE_BIG is preferred because some Xiaomi/MIUI builds put the
-         * cleaner chat title there. The normalization function also removes
-         * prefixes such as "WA Business:".
+         * Extraction logic for Sender vs Group Name.
+         * targetChatName is the ID for the conversation entry.
+         * cleanMessage is the text stored in the database.
          */
-        val rawSenderName = firstNonBlank(
+        val rawTitle = firstNonBlank(
             extras.getCharSequence(Notification.EXTRA_TITLE_BIG),
             extras.getCharSequence(Notification.EXTRA_TITLE),
             extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
         )
 
-        if (rawSenderName.isNullOrBlank()) {
-            Log.d(TAG, "Notification ignored: sender is empty")
+        if (rawTitle.isNullOrBlank()) {
+            Log.d(TAG, "Notification ignored: title is empty")
             return
         }
 
-        val senderName =
-            normalizeWhatsAppChatTitle(rawSenderName)
-
-        val notificationText = firstNonBlank(
+        val rawText = firstNonBlank(
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
             extras.getCharSequence(Notification.EXTRA_TEXT),
             extras.getCharSequence(Notification.EXTRA_SUB_TEXT)
         )
 
-        if (notificationText.isNullOrBlank()) {
-            Log.d(
-                TAG,
-                "Notification ignored: text is empty, sender=$senderName"
-            )
+        if (rawText.isNullOrBlank()) {
+            Log.d(TAG, "Notification ignored: text is empty")
             return
+        }
+
+        var senderName: String
+        var chatName: String
+        var finalMessageText: String
+
+        // WhatsApp group notifications often have title="Group Name" and text="Sender: Message"
+        // or title="Sender: Group Name" depending on the version and Android build.
+        if (rawTitle.contains(":")) {
+            // Case: Title is "Sender: Group Name"
+            chatName = normalizeWhatsAppChatTitle(rawTitle.substringAfter(":"))
+            senderName = rawTitle.substringBefore(":").trim()
+            finalMessageText = "[$senderName]: $rawText"
+        } else if (rawText.contains(":")) {
+            // Case: Title is "Group Name", Text is "Sender: Message"
+            chatName = normalizeWhatsAppChatTitle(rawTitle)
+            senderName = rawText.substringBefore(":").trim()
+            val actualContent = rawText.substringAfter(":").trim()
+            
+            // Validate if it's really a sender name (usually short, no spaces or special chars unless it's a contact)
+            if (senderName.length < 40) { 
+                finalMessageText = "[$senderName]: $actualContent"
+            } else {
+                // False positive for a colon in the message
+                chatName = normalizeWhatsAppChatTitle(rawTitle)
+                senderName = chatName
+                finalMessageText = rawText
+            }
+        } else {
+            // Individual chat
+            chatName = normalizeWhatsAppChatTitle(rawTitle)
+            senderName = chatName
+            finalMessageText = rawText
         }
 
         // Time used only to correlate the notification with the media file.
@@ -354,7 +381,6 @@ class NotificationService : NotificationListenerService() {
             resolveNotificationTime(sbn)
 
         // Time used to order chats/messages in the UI.
-        // postTime represents when Android posted this notification.
         val displayTime =
             resolveMessageDisplayTime(sbn)
 
@@ -362,48 +388,45 @@ class NotificationService : NotificationListenerService() {
             isDuplicateNotification(
                 notificationKey = sbn.key,
                 packageName = packageName,
-                senderName = senderName,
-                messageText = notificationText,
+                senderName = chatName,
+                messageText = finalMessageText,
                 messageTime = displayTime
             )
         ) {
             Log.d(
                 TAG,
                 "♻️ Duplicate notification blocked: " +
-                        "$senderName — $notificationText"
+                        "$chatName — $finalMessageText"
             )
             return
         }
 
         val mediaKind =
-            detectMediaKindFromNotification(notificationText)
+            detectMediaKindFromNotification(finalMessageText)
 
         Log.d(
             TAG,
             "📨 WhatsApp notification received: " +
                     "package=$packageName, " +
+                    "chat=$chatName, " +
                     "sender=$senderName, " +
-                    "text=$notificationText, " +
-                    "kind=${mediaKind ?: "TEXT"}, " +
-                    "correlationTime=$correlationTime, " +
-                    "displayTime=$displayTime, " +
-                    "postTime=${sbn.postTime}, " +
-                    "key=${sbn.key}"
+                    "text=$finalMessageText, " +
+                    "kind=${mediaKind ?: "TEXT"}"
         )
 
-        val isViewOnce = notificationText.contains("view once", ignoreCase = true) || 
-                         notificationText.contains("عرض لمرة واحدة", ignoreCase = true)
+        val isViewOnce = finalMessageText.contains("view once", ignoreCase = true) || 
+                         finalMessageText.contains("عرض لمرة واحدة", ignoreCase = true)
 
         if (mediaKind == null) {
             saveTextMessage(
-                senderName = senderName,
-                messageText = notificationText,
+                senderName = chatName,
+                messageText = finalMessageText,
                 receivedAt = displayTime
             )
         } else {
             saveMediaMessage(
-                senderName = senderName,
-                messageText = notificationText,
+                senderName = chatName,
+                messageText = finalMessageText,
                 mediaKind = mediaKind,
                 correlationTime = correlationTime,
                 receivedAt = displayTime,
