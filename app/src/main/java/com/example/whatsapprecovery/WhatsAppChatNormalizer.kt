@@ -51,10 +51,17 @@ object WhatsAppChatNormalizer {
 
         val text = message.messageText.lowercase()
         
-        // 2. System notifications for outgoing actions
+        // 2. System notifications for outgoing actions (English & Arabic)
         if (text.contains("calling...") || 
             text.contains("ringing...") || 
-            text.contains("(sent)")) {
+            text.contains("ongoing voice call") ||
+            text.contains("ongoing video call") ||
+            text.contains("جاري الاتصال") || // Calling...
+            text.contains("يرن") ||          // Ringing...
+            text.contains("مكالمة صوتية جارية") || 
+            text.contains("مكالمة فيديو جارية") ||
+            text.contains("(sent)") ||
+            text.contains("(تم الإرسال)")) {
             return true
         }
 
