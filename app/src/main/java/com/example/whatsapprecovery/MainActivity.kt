@@ -573,16 +573,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun isAccessibilityServiceRunning(): Boolean {
         // Check 1: Is it enabled in settings?
-        val am = getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
-        val enabledServices = am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        var isEnabled = false
-        for (service in enabledServices) {
-            if (service.resolveInfo.serviceInfo.packageName == packageName &&
-                service.resolveInfo.serviceInfo.name.contains("WhatsAppAccessibilityService")) {
-                isEnabled = true
-                break
-            }
-        }
+        val flat = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        val isEnabled = flat?.contains(packageName) == true || flat?.contains("WhatsAppAccessibilityService") == true
 
         if (!isEnabled) return false
 
@@ -591,8 +583,9 @@ class MainActivity : AppCompatActivity() {
         val lastHeartbeat = prefs.getLong("last_accessibility_heartbeat", 0L)
         val now = System.currentTimeMillis()
 
-        // If the service hasn't checked in for 2 minutes, consider it "Frozen"
-        return (now - lastHeartbeat) < 120_000
+        // If the service hasn't checked in for 10 minutes, consider it "Frozen"
+        // (increased from 2 minutes to be more lenient)
+        return (now - lastHeartbeat) < 600_000
     }
 
     private fun isNotificationServiceEnabled(): Boolean {
@@ -734,26 +727,8 @@ class MainActivity : AppCompatActivity() {
             database.messageDao().getFilteredSendersFlow(showAll).collectLatest { rawMessages ->
                 val processedSenders = rawMessages
                     .map { message ->
-                        var name = message.senderName
-                        
-                        // Handle "Sender : Group Name" or "Sender @ Group Name"
-                        if (name.contains(" : ")) {
-                            name = name.substringAfterLast(" : ").trim()
-                        } else if (name.contains(":")) {
-                            val parts = name.split(":")
-                            if (parts.size > 1 && parts[0].length < parts[1].length) {
-                                name = parts[1].trim()
-                            }
-                        }
-                        
-                        // Remove message count suffixes like "(15 messages)"
-                        val messageCountSuffix = Regex(
-                            pattern = """\s*\(\s*\p{Nd}+\s+(?:messages?|رسائل|رسالة)[^)]*\)\s*""",
-                            option = RegexOption.IGNORE_CASE
-                        )
-                        name = name.replace(messageCountSuffix, "").trim()
-                        
-                        message.copy(senderName = name)
+                        val normalizedName = WhatsAppChatNormalizer.normalize(message.senderName)
+                        message.copy(senderName = normalizedName)
                     }
                     .groupBy { it.senderName }
                     .mapValues { (_, groupList) ->

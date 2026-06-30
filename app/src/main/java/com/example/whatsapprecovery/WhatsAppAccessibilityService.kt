@@ -50,14 +50,7 @@ class WhatsAppAccessibilityService : AccessibilityService() {
         val chatName = findChatName(rootNode, packageName)
 
         if (chatName != null && chatName != "WhatsApp" && chatName != "WhatsApp Business") {
-            val messageCountSuffix = Regex(
-                pattern = """\s*\(\s*\p{Nd}+\s+(?:messages?|رسائل|رسالة)[^)]*\)\s*""",
-                option = RegexOption.IGNORE_CASE
-            )
-
-            val cleanChatName = chatName
-                .replace(messageCountSuffix, "")
-                .trim()
+            val cleanChatName = WhatsAppChatNormalizer.normalize(chatName)
 
             ActiveChatTracker.currentChatName = cleanChatName
 

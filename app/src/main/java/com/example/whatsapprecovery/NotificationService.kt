@@ -351,12 +351,12 @@ class NotificationService : NotificationListenerService() {
         // or title="Sender: Group Name" depending on the version and Android build.
         if (rawTitle.contains(":")) {
             // Case: Title is "Sender: Group Name"
-            chatName = normalizeWhatsAppChatTitle(rawTitle.substringAfter(":"))
+            chatName = WhatsAppChatNormalizer.normalize(rawTitle.substringAfter(":"))
             senderName = rawTitle.substringBefore(":").trim()
             finalMessageText = "[$senderName]: $rawText"
         } else if (rawText.contains(":")) {
             // Case: Title is "Group Name", Text is "Sender: Message"
-            chatName = normalizeWhatsAppChatTitle(rawTitle)
+            chatName = WhatsAppChatNormalizer.normalize(rawTitle)
             senderName = rawText.substringBefore(":").trim()
             val actualContent = rawText.substringAfter(":").trim()
             
@@ -365,13 +365,13 @@ class NotificationService : NotificationListenerService() {
                 finalMessageText = "[$senderName]: $actualContent"
             } else {
                 // False positive for a colon in the message
-                chatName = normalizeWhatsAppChatTitle(rawTitle)
+                chatName = WhatsAppChatNormalizer.normalize(rawTitle)
                 senderName = chatName
                 finalMessageText = rawText
             }
         } else {
             // Individual chat
-            chatName = normalizeWhatsAppChatTitle(rawTitle)
+            chatName = WhatsAppChatNormalizer.normalize(rawTitle)
             senderName = chatName
             finalMessageText = rawText
         }
@@ -478,40 +478,12 @@ class NotificationService : NotificationListenerService() {
 
     /**
      * Removes MIUI/WhatsApp prefixes and WhatsApp message-count suffixes.
+     * Delegated to WhatsAppChatNormalizer.
      */
     private fun normalizeWhatsAppChatTitle(
         rawTitle: String
     ): String {
-
-        val appPrefix = Regex(
-            pattern = """^\s*(?:WA\s+Business|WhatsApp\s+Business|WhatsApp)\s*:\s*""",
-            option = RegexOption.IGNORE_CASE
-        )
-
-        // Improved regex to handle cases where "messages" might be followed by other text or brackets
-        val messageCountSuffix = Regex(
-            pattern = """\s*\(\s*\p{Nd}+\s+(?:messages?|رسائل|رسالة)[^)]*\)\s*""",
-            option = RegexOption.IGNORE_CASE
-        )
-
-        var title = rawTitle
-            .replace(appPrefix, "")
-            .replace(messageCountSuffix, "")
-            .trim()
-
-        // Handle "Sender : Group Name" or "Sender @ Group Name"
-        // In group notifications, sometimes the sender name is prefixed with a colon or tilde
-        if (title.contains(" : ")) {
-            title = title.substringAfterLast(" : ").trim()
-        } else if (title.contains(":")) {
-            // Check if it looks like "Name:Group"
-            val parts = title.split(":")
-            if (parts.size > 1 && parts[0].length < parts[1].length) {
-                title = parts[1].trim()
-            }
-        }
-
-        return title.trim()
+        return WhatsAppChatNormalizer.normalize(rawTitle)
     }
 
     /**

@@ -33,7 +33,7 @@ class MessageAdapter(
 
     override fun getItemViewType(position: Int): Int {
         val message = messagesList[position]
-        return if (message.senderName == "Me") VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
+        return if (WhatsAppChatNormalizer.isOutgoing(message)) VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {

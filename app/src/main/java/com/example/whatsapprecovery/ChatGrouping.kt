@@ -9,15 +9,7 @@ data class ChatMessageGroup(
 fun normalizeChatNameForGrouping(
     rawTitle: String
 ): String {
-
-    val messageCountSuffix = Regex(
-        pattern = """\s*\(\s*\p{Nd}+\s+(?:messages?|رسائل|رسالة)\s*\)\s*$""",
-        option = RegexOption.IGNORE_CASE
-    )
-
-    return rawTitle
-        .replace(messageCountSuffix, "")
-        .trim()
+    return WhatsAppChatNormalizer.normalize(rawTitle)
 }
 
 fun collapseMessagesForMainList(

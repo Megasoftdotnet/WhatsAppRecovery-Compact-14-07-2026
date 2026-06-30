@@ -186,7 +186,7 @@ class SenderAdapter(
 
         return chats
             .groupBy { chat ->
-                normalizeSenderName(chat.senderName)
+                WhatsAppChatNormalizer.normalize(chat.senderName)
                     .lowercase(Locale.ROOT)
             }
             .mapNotNull { (_, senderMessages) ->
@@ -197,7 +197,7 @@ class SenderAdapter(
                     } ?: return@mapNotNull null
 
                 latestMessage.copy(
-                    senderName = normalizeSenderName(
+                    senderName = WhatsAppChatNormalizer.normalize(
                         latestMessage.senderName
                     )
                 )
@@ -205,35 +205,6 @@ class SenderAdapter(
             .sortedByDescending {
                 it.timestamp
             }
-    }
-
-    /**
-     * Removes WhatsApp's changing message-count suffix and handles group prefixes.
-     */
-    private fun normalizeSenderName(
-        rawSenderName: String
-    ): String {
-
-        val messageCountPattern = Regex(
-            pattern = """\s*\(\s*\p{Nd}+\s+(?:messages?|رسائل|رسالة)[^)]*\)\s*""",
-            option = RegexOption.IGNORE_CASE
-        )
-
-        var title = rawSenderName
-            .replace(messageCountPattern, "")
-            .trim()
-
-        // Handle "Sender : Group Name" or "Sender @ Group Name"
-        if (title.contains(" : ")) {
-            title = title.substringAfterLast(" : ").trim()
-        } else if (title.contains(":")) {
-            val parts = title.split(":")
-            if (parts.size > 1 && parts[0].length < parts[1].length) {
-                title = parts[1].trim()
-            }
-        }
-
-        return title.trim()
     }
 
     private fun formatTime(
