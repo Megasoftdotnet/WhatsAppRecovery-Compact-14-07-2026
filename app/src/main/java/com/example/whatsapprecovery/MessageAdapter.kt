@@ -90,48 +90,22 @@ class MessageAdapter(
                     )
 
         val isImage =
-            message.messageType.equals(
-                "IMAGE",
-                ignoreCase = true
-            ) ||
-                    message.messageType.equals(
-                        "GIF",
-                        ignoreCase = true
-                    ) ||
-                    message.messageText.contains(
-                        "Photo",
-                        ignoreCase = true
-                    ) ||
-                    message.messageText.contains(
-                        "صورة",
-                        ignoreCase = true
-                    ) ||
-                    message.messageText.contains(
-                        "Sticker",
-                        ignoreCase = true
-                    ) ||
-                    message.messageText.contains(
-                        "ملصق",
-                        ignoreCase = true
-                    ) ||
-                    message.messageText.contains(
-                        "GIF",
-                        ignoreCase = true
-                    )
+            message.messageType.equals("IMAGE", ignoreCase = true) ||
+                    message.messageType.equals("PHOTO", ignoreCase = true) ||
+                    message.messageText.contains("photo", ignoreCase = true) ||
+                    message.messageText.contains("image", ignoreCase = true) ||
+                    message.messageText.contains("sent a photo", ignoreCase = true) ||
+                    message.messageText.contains("sent an image", ignoreCase = true) ||
+                    message.messageText.contains("صورة", ignoreCase = true) ||
+                    message.messageText.contains("📷")
 
         val isVideo =
-            message.messageType.equals(
-                "VIDEO",
-                ignoreCase = true
-            ) ||
-                    message.messageText.contains(
-                        "Video",
-                        ignoreCase = true
-                    ) ||
-                    message.messageText.contains(
-                        "فيديو",
-                        ignoreCase = true
-                    )
+            message.messageType.equals("VIDEO", ignoreCase = true) ||
+                    message.messageText.contains("video", ignoreCase = true) ||
+                    message.messageText.contains("sent a video", ignoreCase = true) ||
+                    message.messageText.contains("فيديو", ignoreCase = true) ||
+                    message.messageText.contains("مقطع فيديو", ignoreCase = true) ||
+                    message.messageText.contains("🎥")
 
         when (holder) {
             is ReceivedMessageHolder -> {

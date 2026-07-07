@@ -147,6 +147,21 @@ class WhatsAppMediaStoreObserver(
         }
     }
 
+    private fun isOutgoingWhatsAppMediaPath(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+
+        val normalizedPath = path.replace("\\", "/")
+
+        return normalizedPath.contains(
+            "/Sent/",
+            ignoreCase = true
+        ) ||
+                normalizedPath.endsWith(
+                    "/Sent",
+                    ignoreCase = true
+                )
+    }
+
     override fun onChange(selfChange: Boolean) {
         super.onChange(selfChange)
 
@@ -571,7 +586,7 @@ class WhatsAppMediaStoreObserver(
     private fun copyToAppStorage(
         row: MediaRow
     ): BackedUpMedia? {
-
+        /*
         val destinationDirectory = File(
             context.getExternalFilesDir(null),
             "RecoveredMedia/" +
@@ -589,7 +604,25 @@ class WhatsAppMediaStoreObserver(
             )
             return null
         }
+        */
+        val isOutgoing =
+            isOutgoingPath(row.sourcePath) ||
+                    isOutgoingPath(row.directFilePath)
 
+        val directionFolder =
+            if (isOutgoing) {
+                "sent"
+            } else {
+                "incoming"
+            }
+
+        val mediaTypeFolder =
+            row.kind.name.lowercase(Locale.ROOT)
+
+        val destinationDirectory = File(
+            context.getExternalFilesDir(null),
+            "RecoveredMedia/$directionFolder/$mediaTypeFolder"
+        )
         val safeFileName =
             sanitizeFileName(row.displayName)
 
@@ -598,6 +631,23 @@ class WhatsAppMediaStoreObserver(
                 directory = destinationDirectory,
                 fileName = safeFileName
             )
+
+        val parentDirectory = destinationFile.parentFile
+
+        if (
+            parentDirectory == null ||
+            (
+                    !parentDirectory.exists() &&
+                            !parentDirectory.mkdirs()
+                    )
+        ) {
+            Log.e(
+                TAG,
+                "Could not create parent folder before copy: " +
+                        destinationFile.absolutePath
+            )
+            return null
+        }
 
         val sourceFile =
             row.directFilePath
@@ -688,7 +738,7 @@ class WhatsAppMediaStoreObserver(
                 return null
             }
 
-            val isOutgoing = isOutgoingPath(row.sourcePath)
+         //   val isOutgoing = isOutgoingPath(row.sourcePath)
 
             return BackedUpMedia(
                 key = row.uniqueKey,
@@ -834,12 +884,30 @@ class WhatsAppMediaStoreObserver(
                 normalizedPath.contains("/thumbnails/")
     }
 
+    /*
     private fun isOutgoingPath(path: String?): Boolean {
         if (path.isNullOrBlank()) return false
         val normalized = path.replace("\\", "/").lowercase(Locale.ROOT)
         return normalized.contains("/sent/")
     }
+    */
+    private fun isOutgoingPath(
+        path: String?
+    ): Boolean {
+        if (path.isNullOrBlank()) return false
 
+        val normalizedPath =
+            path.replace("\\", "/")
+
+        return normalizedPath.contains(
+            "/Sent/",
+            ignoreCase = true
+        ) ||
+                normalizedPath.endsWith(
+                    "/Sent",
+                    ignoreCase = true
+                )
+    }
     /**
      * Determine whether the file is an image, video, voice note or GIF.
      */

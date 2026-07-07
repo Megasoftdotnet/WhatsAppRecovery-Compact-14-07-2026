@@ -75,7 +75,7 @@ class NotificationService : NotificationListenerService() {
             // ... (existing callback logic)
             Log.d(
                 TAG,
-                "➡️ Observer callback received: " +
+                "➡️ first_oncreate_name_type: " +
                         "name=${detectedMedia.displayName}, " +
                         "type=${detectedMedia.kind}, " +
                         "path=${detectedMedia.localPath}, " +
