@@ -1,12 +1,43 @@
-package com.example.whatsapprecovery
+﻿package com.example.whatsapprecovery
 
+import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Database
 import androidx.room.Delete
+import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+
+/*
+ * ============================================================
+ * Source file before compacting: DeletedMessage.kt
+ * ============================================================
+ */
+
+@Entity(tableName = "deleted_messages")
+data class DeletedMessage(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @ColumnInfo(name = "senderName") val senderName: String,
+    @ColumnInfo(name = "messageText") val messageText: String,
+    @ColumnInfo(name = "timestamp") val timestamp: Long,
+    @ColumnInfo(name = "messageType") val messageType: String,
+    @ColumnInfo(name = "mediaFilePath") val mediaFilePath: String?,
+    @ColumnInfo(name = "isDeleted") val isDeleted: Boolean = false, // ðŸ‘ˆ Ø¬Ø±Ø¨ Ø­ÙˆÙ‘Ù„Ù‡Ø§ Ù„Ù€ Boolean Ø¥Ø°Ø§ Ø§Ù„Ù€ DAO Ø¹Ù†Ø¯Ùƒ Ø¹Ù… ÙŠØ·Ù„Ø¨Ù‡Ø§ Boolean
+    @ColumnInfo(name = "isViewOnce") val isViewOnce: Boolean = false
+)
+
+/*
+ * ============================================================
+ * Source file before compacting: MessageDao.kt
+ * ============================================================
+ */
 
 @Dao
 interface MessageDao {
@@ -135,10 +166,10 @@ interface MessageDao {
             OR LOWER(messageType) = 'audio'
             OR LOWER(messageText) LIKE '%voice message%'
             OR LOWER(messageText) LIKE '%voice note%'
-            OR messageText LIKE '%رسالة صوتية%'
-            OR messageText LIKE '%مقطع صوتي%'
-            OR messageText LIKE '%🎤%'
-            OR messageText LIKE '%🎙️%'
+            OR messageText LIKE '%Ø±Ø³Ø§Ù„Ø© ØµÙˆØªÙŠØ©%'
+            OR messageText LIKE '%Ù…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ%'
+            OR messageText LIKE '%ðŸŽ¤%'
+            OR messageText LIKE '%ðŸŽ™ï¸%'
         )
         AND (
             isDeleted = 1
@@ -230,3 +261,35 @@ interface MessageDao {
         expirationTime: Long
     )
 }
+
+/*
+ * ============================================================
+ * Source file before compacting: AppDatabase.kt
+ * ============================================================
+ */
+
+@Database(entities = [DeletedMessage::class, PendingNotification::class], version = 2, exportSchema = false)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun messageDao(): MessageDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppDatabase? = null
+
+        fun getDatabase(context: Context): AppDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "whatsapp_recovery_db"
+                )
+                    .fallbackToDestructiveMigration()
+                    .enableMultiInstanceInvalidation()
+                    .build()
+                INSTANCE = instance
+                instance
+            }
+        }
+    }
+}
+
