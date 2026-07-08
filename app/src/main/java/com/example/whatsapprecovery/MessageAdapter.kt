@@ -104,7 +104,6 @@ class MessageAdapter(
                     message.messageText.contains("video", ignoreCase = true) ||
                     message.messageText.contains("sent a video", ignoreCase = true) ||
                     message.messageText.contains("فيديو", ignoreCase = true) ||
-                    message.messageText.contains("مقطع فيديو", ignoreCase = true) ||
                     message.messageText.contains("🎥")
 
         when (holder) {
