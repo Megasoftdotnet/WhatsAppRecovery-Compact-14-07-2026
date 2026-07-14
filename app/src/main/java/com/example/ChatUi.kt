@@ -125,13 +125,27 @@ class ChatDetailActivity : AppCompatActivity() {
         recyclerView.adapter = messageAdapter
 
         lifecycleScope.launch {
-            val database = AppDatabase.getDatabase(applicationContext)
-            database.messageDao().getMessagesForSenderFlow(senderName, showAll).collectLatest { messages ->
-                messageAdapter.updateData(messages)
-                if (messages.isNotEmpty()) {
-                    recyclerView.scrollToPosition(messages.size - 1)
+            val database =
+                AppDatabase.getDatabase(applicationContext)
+
+            database.messageDao()
+                .getMessagesForChatFlow(
+                    chatName = senderName,
+                    includeAll = showAll
+                )
+                .collectLatest { messages ->
+
+                    Log.d(
+                        tag,
+                        "Opening chat=$senderName, loaded=${messages.size}"
+                    )
+
+                    messageAdapter.updateData(messages)
+
+                    if (messages.isNotEmpty()) {
+                        recyclerView.scrollToPosition(messages.size - 1)
+                    }
                 }
-            }
         }
     }
 
@@ -205,15 +219,15 @@ class ChatDetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val database = AppDatabase.getDatabase(applicationContext)
 
-            // âœ… ØªÙ… ØªÙ…Ø±ÙŠØ± Ø§Ù„Ù€ 8 Ø­Ù‚ÙˆÙ„ Ø¨Ø§Ù„ÙƒØ§Ù…Ù„ ÙˆØ¨Ø§Ù„Ø£Ø³Ù…Ø§Ø¡ Ø§Ù„ØµØ­ÙŠØ­Ø© Ù„Ù…Ù†Ø¹ Ø®Ø·Ø£ Ø§Ù„Ù€ No value passed
+            // ✅ All 8 fields are passed completely with the correct names to prevent the "No value passed" error
             val sentMessage = DeletedMessage(
-                id = 0, // Ø§Ù„Ù€ Room Ø¨ØªØ¹Ù…Ù„Ù‘Ù‡ Auto-generate ØªÙ„Ù‚Ø§Ø¦ÙŠØ§Ù‹
-                senderName = "$sender:Me",
-                messageText = "ðŸŽ™ï¸ Voice message (Sent)",
+                id = 0, // Room auto-generates this automatically
+                senderName = "$sender:",
+                messageText = "🎙️ Voice message (Sent)",
                 timestamp = System.currentTimeMillis(),
-                messageType = "audioMessage", // ðŸ‘ˆ Ù‡ÙŠØ¯Ø§ Ù‡Ùˆ Ø§Ù„Ø³Ø·Ø± Ø§Ù„Ù„ÙŠ ÙƒØ§Ù† Ù†Ø§Ù‚Øµ ÙˆØ­Ù„Ù‘ Ø§Ù„Ù…Ø´ÙƒÙ„Ø©!
+                messageType = "audioMessage", // 👈 This is the line that was missing and fixed the problem!
                 mediaFilePath = filePath,
-                isDeleted = false, // Ù…Ù…Ø±Ù‚Ø© ÙƒÙ€ Boolean Ù…Ø·Ø§Ø¨Ù‚Ø§Ù‹ Ù„Ù„Ù€ Entity Ø§Ù„Ø¬Ø¯ÙŠØ¯
+                isDeleted = false, // Passed as a Boolean to match the new Entity
                 isViewOnce = false
             )
             database.messageDao().insertMessage(sentMessage)
@@ -360,24 +374,25 @@ class SenderAdapter(
                     .uppercase(Locale.ROOT)
             ) {
                 "VOICE", "AUDIO" -> {
-                    "ðŸŽ™ï¸ Voice message"
+                    "🎙️ Voice message"
                 }
 
                 "IMAGE" -> {
                     if (chat.messageText.contains("Sticker", ignoreCase = true) ||
-                        chat.messageText.contains("Ù…Ù„ØµÙ‚", ignoreCase = true)) {
-                        "âœ¨ Sticker"
+                        chat.messageText.contains("ملصق", ignoreCase = true)) {
+                        "✨ Sticker"
                     } else {
-                        "ðŸ–¼ï¸ Photo"
+                        "🖼️ Photo"
                     }
                 }
 
+
                 "VIDEO" -> {
-                    "ðŸ“¹ Video"
+                    "📹 Video"
                 }
 
                 "GIF" -> {
-                    "ðŸŽžï¸ GIF"
+                    "🎞️ GIF"
                 }
 
                 else -> {
@@ -467,14 +482,15 @@ class SenderAdapter(
      *
      * The most recent message becomes the preview.
      */
+
+
     private fun collapseChatsBySender(
         chats: List<DeletedMessage>
     ): List<DeletedMessage> {
 
         return chats
             .groupBy { chat ->
-                WhatsAppChatNormalizer.normalize(chat.senderName)
-                    .lowercase(Locale.ROOT)
+                getChatKeyForMessage(chat)
             }
             .mapNotNull { (_, senderMessages) ->
 
@@ -484,15 +500,81 @@ class SenderAdapter(
                     } ?: return@mapNotNull null
 
                 latestMessage.copy(
-                    senderName = WhatsAppChatNormalizer.normalize(
-                        latestMessage.senderName
-                    )
+                    senderName = getChatNameForMessage(latestMessage)
                 )
             }
             .sortedByDescending {
                 it.timestamp
             }
     }
+
+    private fun getChatNameForGrouping(
+        message: DeletedMessage
+    ): String {
+        val groupNameFromText =
+            extractGroupNameFromMessageText(message.messageText)
+
+        val rawChatName =
+            if (!groupNameFromText.isNullOrBlank()) {
+                groupNameFromText
+            } else {
+                message.senderName
+            }
+
+        return cleanChatGroupName(
+            WhatsAppChatNormalizer.normalize(rawChatName)
+        )
+    }
+
+    private fun extractGroupNameFromMessageText(
+        messageText: String
+    ): String? {
+        val cleanedText =
+            removeInvisibleMarks(messageText).trim()
+
+        val match =
+            Regex("^\\[(.+?)]\\s*:")
+                .find(cleanedText)
+                ?: return null
+
+        return cleanChatGroupName(match.groupValues[1])
+    }
+
+    private fun cleanChatGroupName(
+        rawName: String
+    ): String {
+        return removeInvisibleMarks(rawName)
+            .replace(
+                Regex(
+                    "\\(\\s*\\d+\\s+messages\\s*\\)",
+                    RegexOption.IGNORE_CASE
+                ),
+                ""
+            )
+            .replace(
+                Regex("\\(\\s*\\d+\\s+رسائل\\s*\\)"),
+                ""
+            )
+            .trim()
+    }
+
+    private fun removeInvisibleMarks(
+        text: String
+    ): String {
+        return text
+            .replace("\u200E", "")
+            .replace("\u200F", "")
+            .replace("\u202A", "")
+            .replace("\u202B", "")
+            .replace("\u202C", "")
+            .replace("\u202D", "")
+            .replace("\u202E", "")
+            .replace("\u2066", "")
+            .replace("\u2067", "")
+            .replace("\u2068", "")
+            .replace("\u2069", "")
+    }
+
 
     private fun formatTime(
         timestamp: Long
@@ -527,7 +609,7 @@ class MessageAdapter(
     private val viewTypeReceived = 1
     private val viewTypeSent = 2
 
-    // ðŸŒŸ Ù…Ø­Ø±Ùƒ ØªØ´ØºÙŠÙ„ Ø§Ù„ØµÙˆØª
+    // 🌟 Audio playback engine
     private var mediaPlayer: MediaPlayer? = null
     private var currentlyPlayingPath: String? = null
     private var currentPlayingButton: ImageButton? = null
@@ -575,36 +657,43 @@ class MessageAdapter(
         val formattedTime =
             sdf.format(Date(message.timestamp))
 
+
+        val text = message.messageText.orEmpty()
+
+        val isGif =
+            text.equals("GIF", ignoreCase = true) ||
+                    text.contains("gif", ignoreCase = true) ||
+                    text.contains("صورة متحركة", ignoreCase = true)
+
+        val isSticker =
+            text.equals("STICKER", ignoreCase = true) ||
+                    text.contains("sticker", ignoreCase = true) ||
+                    text.contains("ملصق", ignoreCase = true) ||
+                    text.contains("ستيكر", ignoreCase = true)
+
         val isVoice =
-            message.messageType.equals(
-                "VOICE",
-                ignoreCase = true
-            ) ||
-                    message.messageText.contains(
-                        "Voice message",
-                        ignoreCase = true
-                    ) ||
-                    message.messageText.contains(
-                        "Ù…Ù‚Ø·Ø¹ ØµÙˆØªÙŠ",
-                        ignoreCase = true
-                    )
+            message.messageText.contains("voice message", ignoreCase = true) ||
+                    message.messageText.contains("audio", ignoreCase = true) ||
+                    message.messageText.contains("مقطع صوتي", ignoreCase = true) ||
+                    message.messageText.contains("رسالة صوتية", ignoreCase = true) ||
+                    message.messageText.contains("🎤") ||
+                    message.messageText.contains("🎙️")
 
         val isImage =
             message.messageType.equals("IMAGE", ignoreCase = true) ||
-                    message.messageType.equals("PHOTO", ignoreCase = true) ||
                     message.messageText.contains("photo", ignoreCase = true) ||
                     message.messageText.contains("image", ignoreCase = true) ||
                     message.messageText.contains("sent a photo", ignoreCase = true) ||
                     message.messageText.contains("sent an image", ignoreCase = true) ||
-                    message.messageText.contains("ØµÙˆØ±Ø©", ignoreCase = true) ||
-                    message.messageText.contains("ðŸ“·")
+                    message.messageText.contains("صورة", ignoreCase = true) ||
+                    message.messageText.contains("📷")
 
         val isVideo =
             message.messageType.equals("VIDEO", ignoreCase = true) ||
                     message.messageText.contains("video", ignoreCase = true) ||
                     message.messageText.contains("sent a video", ignoreCase = true) ||
-                    message.messageText.contains("ÙÙŠØ¯ÙŠÙˆ", ignoreCase = true) ||
-                    message.messageText.contains("ðŸŽ¥")
+                    message.messageText.contains("فيديو", ignoreCase = true) ||
+                    message.messageText.contains("🎥")
 
         when (holder) {
             is ReceivedMessageHolder -> {
@@ -617,10 +706,24 @@ class MessageAdapter(
                 holder.tvSenderName.visibility = View.VISIBLE
                 holder.tvSenderName.text = message.senderName
 
+                if (isGif) {
+                    holder.tvMessage.visibility = View.VISIBLE
+                    holder.tvMessage.text = "🎞️ GIF"
+                    return
+                }
+
+                if (isSticker) {
+                    holder.tvMessage.visibility = View.VISIBLE
+                    holder.tvMessage.text = "✨ Sticker"
+                    return
+                }
+
                 setupMessageContent(
                     isVoice = isVoice,
                     isImage = isImage,
                     isVideo = isVideo,
+                    isGif = isGif,
+                    isSticker = isSticker,
                     message = message,
                     tvMessage = holder.tvMessage,
                     layoutAudio = holder.layoutAudio,
@@ -647,6 +750,8 @@ class MessageAdapter(
                     isVoice = isVoice,
                     isImage = isImage,
                     isVideo = isVideo,
+                    isGif = isGif,
+                    isSticker = isSticker,
                     message = message,
                     tvMessage = holder.tvMessage,
                     layoutAudio = holder.layoutAudio,
@@ -663,13 +768,13 @@ class MessageAdapter(
         }
     }
 
-    // ðŸŽ›ï¸ Ø¯Ø§Ù„Ø© Ø§Ù„ØªØ­ÙƒÙ… Ø§Ù„Ø´Ø§Ù…Ù„Ø© (Ù„Ù„Ù†ØµÙˆØµØŒ Ø§Ù„ØµÙˆØªÙŠØ§ØªØŒ ÙˆØ§Ù„ØµÙˆØ±)
-// ðŸŽ›ï¸ Ø¯Ø§Ù„Ø© Ø§Ù„ØªØ­ÙƒÙ… Ø§Ù„Ø´Ø§Ù…Ù„Ø© (Ø§Ù„Ù…ØµØ­Ø­Ø© Ù„Ø¹Ø±Ø¶ Ø§Ù„ØµÙˆØ± ÙˆØ§Ù„ÙÙˆÙŠØ³Ø§Øª Ø¨Ø¯ÙˆÙ† Ø§Ø®ØªÙØ§Ø¡)
-// ðŸŽ›ï¸ Ø¯Ø§Ù„Ø© Ø§Ù„ØªØ­ÙƒÙ… Ø§Ù„Ø´Ø§Ù…Ù„Ø© (Ù„Ù„Ù†ØµÙˆØµØŒ Ø§Ù„ØµÙˆØªÙŠØ§ØªØŒ Ø§Ù„ØµÙˆØ±ØŒ Ø§Ù„ÙÙŠØ¯ÙŠÙˆÙ‡Ø§Øª)
+
     private fun setupMessageContent(
         isVoice: Boolean,
         isImage: Boolean,
         isVideo: Boolean,
+        isGif: Boolean,
+        isSticker: Boolean,
         message: DeletedMessage,
         tvMessage: TextView,
         layoutAudio: LinearLayout,
@@ -682,7 +787,7 @@ class MessageAdapter(
         ivMedia.visibility = View.GONE
 
         if (isVoice) {
-            // ... (ÙƒÙˆØ¯ Ø§Ù„ØµÙˆØªÙŠØ§Øª ÙƒÙ…Ø§ Ù‡Ùˆ Ø¨Ø¯ÙˆÙ† ØªØºÙŠÙŠØ±)
+            // ... (Audio code stays as it is without changes)
             layoutAudio.visibility = View.VISIBLE
             if (currentlyPlayingPath == message.mediaFilePath) {
                 btnPlay.setImageResource(android.R.drawable.ic_media_pause)
@@ -690,7 +795,9 @@ class MessageAdapter(
                 btnPlay.setImageResource(android.R.drawable.ic_media_play)
             }
             @SuppressLint("SetTextI18n")
+
         btnSpeed.text = "${currentPlaybackSpeed}x"
+
             btnSpeed.setOnClickListener {
                 currentPlaybackSpeed = when (currentPlaybackSpeed) {
                     1.0f -> 1.5f
@@ -711,11 +818,11 @@ class MessageAdapter(
             btnPlay.setOnClickListener { playAudio(message.mediaFilePath, btnPlay) }
 
         } else if (isImage || isVideo) {
-            // ðŸ–¼ï¸ Ù…Ø³Ø§Ø± Ø§Ù„ØµÙˆØ±ØŒ Ø§Ù„Ù€ GIFØŒ ÙˆØ§Ù„ÙÙŠØ¯ÙŠÙˆ
+            // 🖼️ Path for images, GIFs, and videos
             tvMessage.visibility = View.VISIBLE
             tvMessage.text = message.messageText
 
-            // ðŸ”— Enable links in media captions
+            // 🔗 Enable links in media captions
             tvMessage.autoLinkMask = android.text.util.Linkify.WEB_URLS
             tvMessage.linksClickable = true
             tvMessage.setLinkTextColor("#18FFFF".toColorInt())
@@ -724,12 +831,12 @@ class MessageAdapter(
             if (path != null && File(path).exists()) {
                 ivMedia.visibility = View.VISIBLE
 
-                // ðŸš€ Ø§Ø³ØªØ®Ø¯Ø§Ù… Glide Ù„ØªØ­Ù…ÙŠÙ„ Ø§Ù„ØµÙˆØ±Ø©ØŒ ØªØ­Ø±ÙŠÙƒ Ø§Ù„Ù€ GIFØŒ ÙˆØ§Ø³ØªØ®Ø±Ø§Ø¬ ØµÙˆØ±Ø© Ù…ØµØºØ±Ø© Ù„Ù„ÙÙŠØ¯ÙŠÙˆ!
+                // 🚀 Use Glide to load images, animate GIFs, and extract a video thumbnail!
                 com.bumptech.glide.Glide.with(ivMedia.context)
                     .load(File(path))
                     .into(ivMedia)
 
-                // ðŸš€ Ø¨Ø±Ù…Ø¬Ø© Ø§Ù„Ø¶ØºØ·Ø© Ù„ÙØªØ­ Ø§Ù„ØµÙˆØ±Ø© Ø£Ùˆ Ø§Ù„ÙÙŠØ¯ÙŠÙˆ Ø¨Ø§Ù„Ø´Ø§Ø´Ø© Ø§Ù„ÙƒØ§Ù…Ù„Ø©
+                // 🚀 Program the click to open the image or video in full screen
                 ivMedia.setOnClickListener {
                     try {
                         val file = File(path)
@@ -752,7 +859,7 @@ class MessageAdapter(
                     } catch (_: Exception) {
                         Toast.makeText(
                             ivMedia.context,
-                            "âŒ Ù„Ø§ ÙŠÙˆØ¬Ø¯ ØªØ·Ø¨ÙŠÙ‚ Ù„ÙØªØ­ Ù‡Ø°Ø§ Ø§Ù„Ù…Ù„Ù Ø£Ùˆ Ø§Ù„Ù…Ù„Ù Ù…Ø¹Ø·ÙˆØ¨",
+                            "No app found to open this file, or the file is corrupted",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -762,11 +869,11 @@ class MessageAdapter(
                 tvMessage.text = "${message.messageText}\nâš ï¸ (Ø§Ù„Ù…Ù„Ù ØºÙŠØ± Ù…ØªÙˆÙØ± Ø¨Ø§Ù„Ø¬Ù‡Ø§Ø²)"
             }
         } else {
-            // ðŸ’¬ Ù…Ø³Ø§Ø± Ø§Ù„Ù†ØµÙˆØµ Ø§Ù„Ø¹Ø§Ø¯ÙŠØ©
+            // 💬 Path for normal text messages
             tvMessage.visibility = View.VISIBLE
             tvMessage.text = message.messageText
 
-            // ðŸ”— Enable clicking links (Instagram, Facebook, etc.)
+            // 🔗 Enable clicking links (Instagram, Facebook, etc.)
             tvMessage.autoLinkMask = android.text.util.Linkify.WEB_URLS
             tvMessage.linksClickable = true
             tvMessage.setLinkTextColor("#18FFFF".toColorInt())
@@ -794,7 +901,7 @@ class MessageAdapter(
         if (path == null || path.trim().isEmpty() || !File(path).exists()) {
             Toast.makeText(
                 context,
-                "âŒ Ø§Ù„Ù…Ø³Ø§Ø± Ù…ÙÙ‚ÙˆØ¯ Ø£Ùˆ Ø§Ù„Ù…Ù„Ù Ù…Ø­Ø°ÙˆÙ!",
+                "❌ The path is missing or the file was deleted!",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -827,7 +934,7 @@ class MessageAdapter(
                 Log.e("MessageAdapter", "Playback failed for path: $path", e)
                 Toast.makeText(
                     context,
-                    "âŒ ÙØ´Ù„ Ø§Ù„ØªØ´ØºÙŠÙ„: ${e.localizedMessage}",
+                    "❌ Playback failed: ${e.localizedMessage}",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -906,6 +1013,89 @@ class MessageAdapter(
  * Source file before compacting: ChatGrouping.kt
  * ============================================================
  */
+
+fun getChatNameForMessage(
+    message: DeletedMessage
+): String {
+    val groupNameFromText =
+        extractGroupNameFromMessageText(message.messageText)
+
+    val rawChatName =
+        if (!groupNameFromText.isNullOrBlank()) {
+            groupNameFromText
+        } else {
+            message.senderName
+        }
+
+    return cleanChatGroupName(
+        WhatsAppChatNormalizer.normalize(rawChatName)
+    )
+}
+
+fun getChatKeyForMessage(
+    message: DeletedMessage
+): String {
+    return getChatNameForMessage(message)
+        .lowercase(Locale.ROOT)
+}
+
+fun getChatKeyForRawName(
+    rawName: String
+): String {
+    return cleanChatGroupName(
+        WhatsAppChatNormalizer.normalize(rawName)
+    ).lowercase(Locale.ROOT)
+}
+
+private fun extractGroupNameFromMessageText(
+    messageText: String
+): String? {
+    val cleanedText =
+        removeInvisibleMarks(messageText).trim()
+
+    val match =
+        Regex("^\\[(.*?)]\\s*:")
+            .find(cleanedText)
+            ?: return null
+
+    return cleanChatGroupName(match.groupValues[1])
+}
+
+private fun cleanChatGroupName(
+    rawName: String
+): String {
+    return removeInvisibleMarks(rawName)
+        .replace(
+            Regex(
+                "\\(\\s*\\d+\\s+messages\\s*\\)",
+                RegexOption.IGNORE_CASE
+            ),
+            ""
+        )
+        .replace(
+            Regex(
+                "\\(\\s*messages\\s+\\d+\\s*\\)",
+                RegexOption.IGNORE_CASE
+            ),
+            ""
+        )
+        .replace(
+            Regex("\\(\\s*\\d+\\s+رسائل\\s*\\)"),
+            ""
+        )
+        .replace(
+            Regex("\\s+"),
+            " "
+        )
+        .trim()
+}
+
+private fun removeInvisibleMarks(
+    text: String
+): String {
+    return text
+        .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
+}
 
 data class ChatMessageGroup(
     val chatName: String,

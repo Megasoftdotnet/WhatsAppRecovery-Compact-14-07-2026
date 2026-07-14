@@ -60,6 +60,28 @@ interface MessageDao {
 
     @Query(
         """
+    SELECT *
+    FROM deleted_messages
+    WHERE (
+        senderName = :chatName
+        OR senderName LIKE :chatName || ':%'
+        OR messageText LIKE '%[' || '%' || :chatName || '%' || ']:%'
+    )
+    AND (
+        isDeleted = 1
+        OR :includeAll = 1
+        OR mediaFilePath IS NOT NULL
+    )
+    ORDER BY timestamp ASC
+    """
+    )
+    fun getMessagesForChatFlow(
+        chatName: String,
+        includeAll: Int
+    ): Flow<List<DeletedMessage>>
+
+    @Query(
+        """
         SELECT *
         FROM deleted_messages
         ORDER BY timestamp DESC
@@ -199,6 +221,28 @@ interface MessageDao {
     suspend fun deleteMessagesBySender(
         senderName: String
     )
+
+    @Query(
+        """
+    SELECT *
+    FROM deleted_messages
+    WHERE (
+        isDeleted = 1
+        OR :includeAll = 1
+        OR mediaFilePath IS NOT NULL
+    )
+    AND LOWER(senderName) NOT LIKE '%whatsapp%'
+    AND LOWER(senderName) NOT LIKE '%wa business%'
+    AND senderName NOT IN (
+        'WhatsApp Media',
+        'New WhatsApp Media'
+    )
+    ORDER BY timestamp ASC
+    """
+    )
+    fun getVisibleMessagesFlow(
+        includeAll: Int
+    ): Flow<List<DeletedMessage>>
 
     @Query(
         """
