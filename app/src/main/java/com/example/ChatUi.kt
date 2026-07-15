@@ -333,6 +333,8 @@ class SenderAdapter(
     class SenderViewHolder(view: View) :
         RecyclerView.ViewHolder(view) {
 
+        val tvAvatar: TextView =
+            view.findViewById(R.id.tvAvatar)
         val tvSenderName: TextView =
             view.findViewById(R.id.tvSenderName)
 
@@ -364,6 +366,9 @@ class SenderAdapter(
         position: Int
     ) {
         val chat = filteredChats[position]
+
+        holder.tvAvatar.text =
+            getAvatarLetter(chat.senderName)
 
         holder.tvSenderName.text =
             chat.senderName
@@ -576,6 +581,28 @@ class SenderAdapter(
     }
 
 
+    private fun getAvatarLetter(
+        name: String
+    ): String {
+        val cleanName =
+            WhatsAppChatNormalizer.normalize(name)
+                .trim()
+
+        if (cleanName.isBlank()) {
+            return "?"
+        }
+
+        val firstUsefulChar =
+            cleanName.firstOrNull { char ->
+                char.isLetterOrDigit()
+            }
+
+        return firstUsefulChar
+            ?.uppercaseChar()
+            ?.toString()
+            ?: "?"
+    }
+
     private fun formatTime(
         timestamp: Long
     ): String {
@@ -786,6 +813,18 @@ class MessageAdapter(
         layoutAudio.visibility = View.GONE
         ivMedia.visibility = View.GONE
 
+
+        val mediaFile =
+            message.mediaFilePath?.let { path ->
+                File(path)
+            }
+
+        val hasValidMediaFile =
+            mediaFile != null &&
+                    mediaFile.exists() &&
+                    mediaFile.length() > 0
+
+
         if (isVoice) {
             // ... (Audio code stays as it is without changes)
             layoutAudio.visibility = View.VISIBLE
@@ -798,26 +837,28 @@ class MessageAdapter(
 
         btnSpeed.text = "${currentPlaybackSpeed}x"
 
-            btnSpeed.setOnClickListener {
-                currentPlaybackSpeed = when (currentPlaybackSpeed) {
-                    1.0f -> 1.5f
-                    1.5f -> 2.0f
-                    else -> 1.0f
-                }
-                @SuppressLint("SetTextI18n")
-                btnSpeed.text = "${currentPlaybackSpeed}x"
-                if (mediaPlayer?.isPlaying == true && currentlyPlayingPath == message.mediaFilePath) {
-                    try {
-                        mediaPlayer?.playbackParams =
-                            mediaPlayer?.playbackParams!!.setSpeed(currentPlaybackSpeed)
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
+        btnSpeed.setOnClickListener {
+            currentPlaybackSpeed = when (currentPlaybackSpeed) {
+                1.0f -> 1.5f
+                1.5f -> 2.0f
+                2.0f -> 2.5f
+                2.5f -> 3.0f
+                else -> 1.0f
+            }
+            @SuppressLint("SetTextI18n")
+            btnSpeed.text = "${currentPlaybackSpeed}x"
+            if (mediaPlayer?.isPlaying == true && currentlyPlayingPath == message.mediaFilePath) {
+                try {
+                    mediaPlayer?.playbackParams =
+                        mediaPlayer?.playbackParams!!.setSpeed(currentPlaybackSpeed)
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
             }
-            btnPlay.setOnClickListener { playAudio(message.mediaFilePath, btnPlay) }
+        }
+        btnPlay.setOnClickListener { playAudio(message.mediaFilePath, btnPlay) }
 
-        } else if (isImage || isVideo) {
+        } else if ((isImage || isVideo) && hasValidMediaFile) {
             // 🖼️ Path for images, GIFs, and videos
             tvMessage.visibility = View.VISIBLE
             tvMessage.text = message.messageText
@@ -866,17 +907,35 @@ class MessageAdapter(
                 }
             } else {
                 ivMedia.visibility = View.GONE
-                tvMessage.text = "${message.messageText}\nâš ï¸ (Ø§Ù„Ù…Ù„Ù ØºÙŠØ± Ù…ØªÙˆÙØ± Ø¨Ø§Ù„Ø¬Ù‡Ø§Ø²)"
+                tvMessage.text = "${message.messageText}\n⚠️ الملف غير متوفر على الجهاز"
             }
+        } else if ((isImage || isVideo) && hasValidMediaFile) {
+            ivMedia.visibility = View.VISIBLE
+            tvMessage.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            // keep your existing image/video loading code here
+
+        } else if (isVideo) {
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text = "🎥 Video file not available\n${message.messageText}"
+
+        } else if (isImage) {
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text = "📷 Image file not available\n${message.messageText}"
+
         } else {
-            // 💬 Path for normal text messages
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
             tvMessage.visibility = View.VISIBLE
             tvMessage.text = message.messageText
-
-            // 🔗 Enable clicking links (Instagram, Facebook, etc.)
-            tvMessage.autoLinkMask = android.text.util.Linkify.WEB_URLS
-            tvMessage.linksClickable = true
-            tvMessage.setLinkTextColor("#18FFFF".toColorInt())
         }
     }
 
