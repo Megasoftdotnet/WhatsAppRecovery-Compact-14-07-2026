@@ -333,8 +333,7 @@ class SenderAdapter(
     class SenderViewHolder(view: View) :
         RecyclerView.ViewHolder(view) {
 
-        val tvAvatar: TextView =
-            view.findViewById(R.id.tvAvatar)
+        val ivAvatar: ImageView = view.findViewById(R.id.ivAvatar)
         val tvSenderName: TextView =
             view.findViewById(R.id.tvSenderName)
 
@@ -367,8 +366,7 @@ class SenderAdapter(
     ) {
         val chat = filteredChats[position]
 
-        holder.tvAvatar.text =
-            getAvatarLetter(chat.senderName)
+        holder.ivAvatar.setImageResource(android.R.drawable.sym_def_app_icon)
 
         holder.tvSenderName.text =
             chat.senderName
