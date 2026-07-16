@@ -28,6 +28,23 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/tvWaveform"
+            android:layout_width="120dp"
+            android:layout_height="wrap_content"
+            android:text="▂▃▄▅▆▇▆▅▄▃▂▃▄▅▆"
+            android:textColor="@android:color/white"
+            android:textSize="18sp"
+            android:singleLine="true" />
+
+        <TextView
+            android:id="@+id/tvVoiceDuration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0:00"
+            android:textColor="#DDDDDD"
+            android:textSize="12sp" />
+
+        <TextView
             android:id="@+id/tvMessageContent"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

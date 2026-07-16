@@ -1,5 +1,7 @@
 ﻿package com.example.whatsapprecovery
 
+import android.content.Context
+import android.provider.ContactsContract
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -317,6 +319,8 @@ class SenderAdapter(
     private val onItemLongClick: (DeletedMessage) -> Unit
 ) : RecyclerView.Adapter<SenderAdapter.SenderViewHolder>() {
 
+    var onAvatarClick: ((String) -> Unit)? = null
+
     /*
      * This is the list currently displayed.
      * It may contain all chats or filtered search results.
@@ -366,7 +370,73 @@ class SenderAdapter(
     ) {
         val chat = filteredChats[position]
 
+        val customAvatarFile =
+            ChatAvatarStore.getAvatarFile(
+                context = holder.itemView.context,
+                chatName = chat.senderName
+            )
+
+        if (customAvatarFile != null) {
+            holder.ivAvatar.setImageURI(null)
+            holder.ivAvatar.setImageURI(
+                Uri.fromFile(customAvatarFile)
+            )
+        } else {
+            holder.ivAvatar.setImageResource(
+                R.drawable.ic_launcher_foreground
+            )
+        }
+
+        holder.ivAvatar.setOnClickListener {
+            onAvatarClick?.invoke(chat.senderName)
+        }
+
+        /*
+        val customAvatarFile =
+            ChatAvatarStore.getAvatarFile(
+                context = holder.itemView.context,
+                chatName = chat.senderName
+            )
+
+        if (customAvatarFile != null) {
+            holder.ivAvatar.setImageURI(
+                Uri.fromFile(customAvatarFile)
+            )
+        } else {
+            val contactPhotoUri =
+                findContactPhotoUri(
+                    context = holder.itemView.context,
+                    contactName = chat.senderName
+                )
+
+            if (contactPhotoUri != null) {
+                holder.ivAvatar.setImageURI(contactPhotoUri)
+            } else {
+                holder.ivAvatar.setImageResource(
+                    R.drawable.ic_launcher_foreground
+                )
+            }
+        }
+        */
+
+        holder.ivAvatar.setOnClickListener {
+            onAvatarClick?.invoke(chat.senderName)
+        }
+
+        val contactPhotoUri =
+            findContactPhotoUri(
+                context = holder.itemView.context,
+                contactName = chat.senderName
+            )
+        /*
+        if (contactPhotoUri != null) {
+            holder.ivAvatar.setImageURI(contactPhotoUri)
+        } else {
+            holder.ivAvatar.setImageResource(R.drawable.ic_launcher_foreground)
+        }
+
         holder.ivAvatar.setImageResource(android.R.drawable.sym_def_app_icon)
+        */
 
         holder.tvSenderName.text =
             chat.senderName
@@ -417,6 +487,65 @@ class SenderAdapter(
             onItemLongClick(chat)
             true
         }
+    }
+
+    private fun findContactPhotoUri(
+        context: Context,
+        contactName: String
+    ): Uri? {
+        if (
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_CONTACTS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return null
+        }
+
+        val cleanName =
+            WhatsAppChatNormalizer.normalize(contactName)
+                .trim()
+
+        if (cleanName.isBlank()) {
+            return null
+        }
+
+        val projection =
+            arrayOf(
+                ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+                ContactsContract.Contacts.PHOTO_URI
+            )
+
+        val selection =
+            "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} LIKE ?"
+
+        val selectionArgs =
+            arrayOf("%$cleanName%")
+
+        context.contentResolver.query(
+            ContactsContract.Contacts.CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            null
+        )?.use { cursor ->
+
+            val photoUriIndex =
+                cursor.getColumnIndex(
+                    ContactsContract.Contacts.PHOTO_URI
+                )
+
+            if (cursor.moveToFirst() && photoUriIndex >= 0) {
+                val photoUri =
+                    cursor.getString(photoUriIndex)
+
+                if (!photoUri.isNullOrBlank()) {
+                    return Uri.parse(photoUri)
+                }
+            }
+        }
+
+        return null
     }
 
     override fun getItemCount(): Int {
@@ -657,11 +786,13 @@ class MessageAdapter(
         }
     }
 
+
     override fun onBindViewHolder(
         holder: RecyclerView.ViewHolder,
         position: Int
     ) {
-        val message = messagesList[position]
+        val message =
+            messagesList[position]
 
         val outgoing =
             WhatsAppChatNormalizer.isOutgoing(message)
@@ -670,55 +801,84 @@ class MessageAdapter(
             "MessageAdapter",
             "Text=${message.messageText}, " +
                     "Sender=${message.senderName}, " +
+                    "Type=${message.messageType}, " +
+                    "Path=${message.mediaFilePath}, " +
                     "Outgoing=$outgoing, " +
                     "Holder=${holder::class.java.simpleName}"
         )
 
-        val sdf = SimpleDateFormat(
-            "hh:mm a  dd/MM/yyyy",
-            Locale.getDefault()
-        )
+        val sdf =
+            SimpleDateFormat(
+                "hh:mm a  dd/MM/yyyy",
+                Locale.getDefault()
+            )
 
         val formattedTime =
             sdf.format(Date(message.timestamp))
 
+        val messageText =
+            message.messageText.orEmpty()
 
-        val text = message.messageText.orEmpty()
+        val messageType =
+            message.messageType.orEmpty()
+
+        val isVoiceCall =
+            messageText.contains("voice call", ignoreCase = true) ||
+                    messageText.contains("ongoing voice call", ignoreCase = true) ||
+                    messageText.contains("مكالمة صوتية", ignoreCase = true)
+
+        val isVideoCall =
+            messageText.contains("video call", ignoreCase = true) ||
+                    messageText.contains("ongoing video call", ignoreCase = true) ||
+                    messageText.contains("مكالمة فيديو", ignoreCase = true)
 
         val isGif =
-            text.equals("GIF", ignoreCase = true) ||
-                    text.contains("gif", ignoreCase = true) ||
-                    text.contains("صورة متحركة", ignoreCase = true)
+            messageType.equals("GIF", ignoreCase = true) ||
+                    messageText.equals("GIF", ignoreCase = true) ||
+                    messageText.contains("gif", ignoreCase = true) ||
+                    messageText.contains("صورة متحركة", ignoreCase = true)
 
         val isSticker =
-            text.equals("STICKER", ignoreCase = true) ||
-                    text.contains("sticker", ignoreCase = true) ||
-                    text.contains("ملصق", ignoreCase = true) ||
-                    text.contains("ستيكر", ignoreCase = true)
+            messageType.equals("STICKER", ignoreCase = true) ||
+                    messageText.equals("STICKER", ignoreCase = true) ||
+                    messageText.contains("sticker", ignoreCase = true) ||
+                    messageText.contains("ملصق", ignoreCase = true) ||
+                    messageText.contains("ستيكر", ignoreCase = true)
 
         val isVoice =
-            message.messageText.contains("voice message", ignoreCase = true) ||
-                    message.messageText.contains("audio", ignoreCase = true) ||
-                    message.messageText.contains("مقطع صوتي", ignoreCase = true) ||
-                    message.messageText.contains("رسالة صوتية", ignoreCase = true) ||
-                    message.messageText.contains("🎤") ||
-                    message.messageText.contains("🎙️")
+            !isVoiceCall &&
+                    (
+                            messageType.equals("VOICE", ignoreCase = true) ||
+                                    messageType.equals("AUDIO", ignoreCase = true) ||
+                                    messageType.equals("audioMessage", ignoreCase = true) ||
+                                    messageText.contains("voice message", ignoreCase = true) ||
+                                    messageText.contains("audio", ignoreCase = true) ||
+                                    messageText.contains("مقطع صوتي", ignoreCase = true) ||
+                                    messageText.contains("رسالة صوتية", ignoreCase = true) ||
+                                    messageText.contains("🎤") ||
+                                    messageText.contains("🎙") ||
+                                    messageText.contains("①")
+                            )
 
         val isImage =
-            message.messageType.equals("IMAGE", ignoreCase = true) ||
-                    message.messageText.contains("photo", ignoreCase = true) ||
-                    message.messageText.contains("image", ignoreCase = true) ||
-                    message.messageText.contains("sent a photo", ignoreCase = true) ||
-                    message.messageText.contains("sent an image", ignoreCase = true) ||
-                    message.messageText.contains("صورة", ignoreCase = true) ||
-                    message.messageText.contains("📷")
+            messageType.equals("IMAGE", ignoreCase = true) ||
+                    messageType.equals("PHOTO", ignoreCase = true) ||
+                    messageText.contains("sent a photo", ignoreCase = true) ||
+                    messageText.contains("sent an image", ignoreCase = true) ||
+                    messageText.contains("photo", ignoreCase = true) ||
+                    messageText.contains("image", ignoreCase = true) ||
+                    messageText.contains("صورة", ignoreCase = true) ||
+                    messageText.contains("📷")
 
         val isVideo =
-            message.messageType.equals("VIDEO", ignoreCase = true) ||
-                    message.messageText.contains("video", ignoreCase = true) ||
-                    message.messageText.contains("sent a video", ignoreCase = true) ||
-                    message.messageText.contains("فيديو", ignoreCase = true) ||
-                    message.messageText.contains("🎥")
+            !isVideoCall &&
+                    (
+                            messageType.equals("VIDEO", ignoreCase = true) ||
+                                    messageText.contains("sent a video", ignoreCase = true) ||
+                                    messageText.contains("فيديو", ignoreCase = true) ||
+                                    messageText.contains("مقطع فيديو", ignoreCase = true) ||
+                                    messageText.contains("🎥")
+                            )
 
         when (holder) {
             is ReceivedMessageHolder -> {
@@ -727,21 +887,14 @@ class MessageAdapter(
                     outgoing = false
                 )
 
-                holder.tvTime.text = formattedTime
-                holder.tvSenderName.visibility = View.VISIBLE
-                holder.tvSenderName.text = message.senderName
+                holder.tvTime.text =
+                    formattedTime
 
-                if (isGif) {
-                    holder.tvMessage.visibility = View.VISIBLE
-                    holder.tvMessage.text = "🎞️ GIF"
-                    return
-                }
+                holder.tvSenderName.visibility =
+                    View.VISIBLE
 
-                if (isSticker) {
-                    holder.tvMessage.visibility = View.VISIBLE
-                    holder.tvMessage.text = "✨ Sticker"
-                    return
-                }
+                holder.tvSenderName.text =
+                    message.senderName
 
                 setupMessageContent(
                     isVoice = isVoice,
@@ -769,7 +922,8 @@ class MessageAdapter(
                     outgoing = true
                 )
 
-                holder.tvTime.text = formattedTime
+                holder.tvTime.text =
+                    formattedTime
 
                 setupMessageContent(
                     isVoice = isVoice,
@@ -793,7 +947,7 @@ class MessageAdapter(
         }
     }
 
-
+    @SuppressLint("SetTextI18n")
     private fun setupMessageContent(
         isVoice: Boolean,
         isImage: Boolean,
@@ -811,6 +965,9 @@ class MessageAdapter(
         layoutAudio.visibility = View.GONE
         ivMedia.visibility = View.GONE
 
+        tvMessage.autoLinkMask = 0
+        tvMessage.linksClickable = false
+        ivMedia.setOnClickListener(null)
 
         val mediaFile =
             message.mediaFilePath?.let { path ->
@@ -822,119 +979,187 @@ class MessageAdapter(
                     mediaFile.exists() &&
                     mediaFile.length() > 0
 
+        val isVisualMedia =
+            isImage || isVideo || isGif || isSticker
+
+        if (isGif) {
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text = "🎞️ GIF"
+        }
+
+        if (isSticker) {
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text = "✨ Sticker"
+        }
+
+        if (isVoice && !hasValidMediaFile) {
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text =
+                "🎙️ Voice file not available\n${message.messageText}"
+
+            btnPlay.setImageResource(android.R.drawable.ic_media_play)
+
+            return
+        }
 
         if (isVoice) {
-            // ... (Audio code stays as it is without changes)
             layoutAudio.visibility = View.VISIBLE
-            if (currentlyPlayingPath == message.mediaFilePath) {
+            ivMedia.visibility = View.GONE
+            tvMessage.visibility = View.GONE
+
+            val isThisVoicePlaying =
+                !message.mediaFilePath.isNullOrBlank() &&
+                        currentlyPlayingPath == message.mediaFilePath &&
+                        mediaPlayer?.isPlaying == true
+
+            if (isThisVoicePlaying) {
                 btnPlay.setImageResource(android.R.drawable.ic_media_pause)
             } else {
                 btnPlay.setImageResource(android.R.drawable.ic_media_play)
             }
-            @SuppressLint("SetTextI18n")
 
-        btnSpeed.text = "${currentPlaybackSpeed}x"
-
-        btnSpeed.setOnClickListener {
-            currentPlaybackSpeed = when (currentPlaybackSpeed) {
-                1.0f -> 1.5f
-                1.5f -> 2.0f
-                2.0f -> 2.5f
-                2.5f -> 3.0f
-                else -> 1.0f
-            }
-            @SuppressLint("SetTextI18n")
             btnSpeed.text = "${currentPlaybackSpeed}x"
-            if (mediaPlayer?.isPlaying == true && currentlyPlayingPath == message.mediaFilePath) {
-                try {
-                    mediaPlayer?.playbackParams =
-                        mediaPlayer?.playbackParams!!.setSpeed(currentPlaybackSpeed)
-                } catch (e: Exception) {
-                    e.printStackTrace()
+
+            btnSpeed.setOnClickListener {
+                currentPlaybackSpeed =
+                    when (currentPlaybackSpeed) {
+                        1.0f -> 1.5f
+                        1.5f -> 2.0f
+                        2.0f -> 2.5f
+                        2.5f -> 3.0f
+                        else -> 1.0f
+                    }
+
+                btnSpeed.text = "${currentPlaybackSpeed}x"
+
+                if (
+                    mediaPlayer?.isPlaying == true &&
+                    currentlyPlayingPath == message.mediaFilePath
+                ) {
+                    try {
+                        val player =
+                            mediaPlayer
+
+                        if (player != null) {
+                            player.playbackParams =
+                                player.playbackParams.setSpeed(currentPlaybackSpeed)
+                        }
+                    } catch (exception: Exception) {
+                        exception.printStackTrace()
+                    }
                 }
             }
-        }
-        btnPlay.setOnClickListener { playAudio(message.mediaFilePath, btnPlay) }
 
-        } else if ((isImage || isVideo) && hasValidMediaFile) {
-            // 🖼️ Path for images, GIFs, and videos
+            btnPlay.setOnClickListener {
+                playAudio(message.mediaFilePath, btnPlay)
+            }
+
+            return
+        }
+
+        if (isVisualMedia && hasValidMediaFile) {
             tvMessage.visibility = View.VISIBLE
             tvMessage.text = message.messageText
 
-            // 🔗 Enable links in media captions
-            tvMessage.autoLinkMask = android.text.util.Linkify.WEB_URLS
+            tvMessage.autoLinkMask =
+                android.text.util.Linkify.WEB_URLS
+
             tvMessage.linksClickable = true
             tvMessage.setLinkTextColor("#18FFFF".toColorInt())
 
-            val path = message.mediaFilePath
-            if (path != null && File(path).exists()) {
-                ivMedia.visibility = View.VISIBLE
+            ivMedia.visibility = View.VISIBLE
+            layoutAudio.visibility = View.GONE
 
-                // 🚀 Use Glide to load images, animate GIFs, and extract a video thumbnail!
-                com.bumptech.glide.Glide.with(ivMedia.context)
-                    .load(File(path))
-                    .into(ivMedia)
+            com.bumptech.glide.Glide
+                .with(ivMedia.context)
+                .load(mediaFile)
+                .into(ivMedia)
 
-                // 🚀 Program the click to open the image or video in full screen
-                ivMedia.setOnClickListener {
-                    try {
-                        val file = File(path)
-                        val contentUri: Uri = FileProvider.getUriForFile(
+            ivMedia.setOnClickListener {
+                try {
+                    val contentUri: Uri =
+                        FileProvider.getUriForFile(
                             ivMedia.context,
                             "${ivMedia.context.packageName}.fileprovider",
-                            file
+                            mediaFile
                         )
 
-                        val intent = Intent(Intent.ACTION_VIEW)
+                    val intent =
+                        Intent(Intent.ACTION_VIEW)
 
-                        if (isVideo) {
-                            intent.setDataAndType(contentUri, "video/*")
-                        } else {
-                            intent.setDataAndType(contentUri, "image/*")
-                        }
-
-                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        ivMedia.context.startActivity(intent)
-                    } catch (_: Exception) {
-                        Toast.makeText(
-                            ivMedia.context,
-                            "No app found to open this file, or the file is corrupted",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    if (isVideo) {
+                        intent.setDataAndType(contentUri, "video/*")
+                    } else {
+                        intent.setDataAndType(contentUri, "image/*")
                     }
+
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    ivMedia.context.startActivity(intent)
+
+                } catch (exception: Exception) {
+                    Toast.makeText(
+                        ivMedia.context,
+                        "No app found to open this file, or the file is corrupted",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
-            } else {
-                ivMedia.visibility = View.GONE
-                tvMessage.text = "${message.messageText}\n⚠️ الملف غير متوفر على الجهاز"
             }
-        } else if ((isImage || isVideo) && hasValidMediaFile) {
-            ivMedia.visibility = View.VISIBLE
-            tvMessage.visibility = View.GONE
-            layoutAudio.visibility = View.GONE
 
-            // keep your existing image/video loading code here
-
-        } else if (isVideo) {
-            ivMedia.visibility = View.GONE
-            layoutAudio.visibility = View.GONE
-
-            tvMessage.visibility = View.VISIBLE
-            tvMessage.text = "🎥 Video file not available\n${message.messageText}"
-
-        } else if (isImage) {
-            ivMedia.visibility = View.GONE
-            layoutAudio.visibility = View.GONE
-
-            tvMessage.visibility = View.VISIBLE
-            tvMessage.text = "📷 Image file not available\n${message.messageText}"
-
-        } else {
-            ivMedia.visibility = View.GONE
-            layoutAudio.visibility = View.GONE
-
-            tvMessage.visibility = View.VISIBLE
-            tvMessage.text = message.messageText
+            return
         }
+
+        if (isVideo) {
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text =
+                "🎥 Video file not available\n${message.messageText}"
+
+            return
+        }
+
+        if (isImage) {
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text =
+                "📷 Image file not available\n${message.messageText}"
+
+            return
+        }
+
+        if (isGif) {
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text =
+                "🎞️ GIF file not available\n${message.messageText}"
+
+            return
+        }
+
+        if (isSticker) {
+            ivMedia.visibility = View.GONE
+            layoutAudio.visibility = View.GONE
+
+            tvMessage.visibility = View.VISIBLE
+            tvMessage.text =
+                "✨ Sticker file not available\n${message.messageText}"
+
+            return
+        }
+
+        ivMedia.visibility = View.GONE
+        layoutAudio.visibility = View.GONE
+
+        tvMessage.visibility = View.VISIBLE
+        tvMessage.text = message.messageText
     }
 
     private fun applyMessageAlignment(
@@ -953,48 +1178,37 @@ class MessageAdapter(
         }
     }
 
-    private fun playAudio(path: String?, btnPlay: ImageButton) {
-        val context = btnPlay.context
-        if (path == null || path.trim().isEmpty() || !File(path).exists()) {
+    private fun playAudio(
+        path: String?,
+        btnPlay: ImageButton
+    ) {
+        val audioFile =
+            path?.let {
+                File(it)
+            }
+
+        if (
+            audioFile == null ||
+            !audioFile.exists() ||
+            audioFile.length() <= 0
+        ) {
+            currentlyPlayingPath = null
+
+            mediaPlayer?.release()
+            mediaPlayer = null
+
+            btnPlay.setImageResource(android.R.drawable.ic_media_play)
+
             Toast.makeText(
-                context,
+                btnPlay.context,
                 "❌ The path is missing or the file was deleted!",
-                Toast.LENGTH_LONG
+                Toast.LENGTH_SHORT
             ).show()
+
             return
         }
-        try {
-            if (mediaPlayer?.isPlaying == true) {
-                mediaPlayer?.stop()
-                mediaPlayer?.release()
-                mediaPlayer = null
-                currentPlayingButton?.setImageResource(android.R.drawable.ic_media_play)
-                if (currentlyPlayingPath == path) {
-                    currentlyPlayingPath = null
-                    return
-                }
-            }
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(path)
-                prepare()
-                start()
-                playbackParams = playbackParams.setSpeed(currentPlaybackSpeed)
-            }
-            btnPlay.setImageResource(android.R.drawable.ic_media_pause)
-            currentlyPlayingPath = path
-            currentPlayingButton = btnPlay
-            mediaPlayer?.setOnCompletionListener {
-                btnPlay.setImageResource(android.R.drawable.ic_media_play)
-                currentlyPlayingPath = null
-            }
-            } catch (e: Exception) {
-                Log.e("MessageAdapter", "Playback failed for path: $path", e)
-                Toast.makeText(
-                    context,
-                    "❌ Playback failed: ${e.localizedMessage}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+
+        // كمل هون باقي كود تشغيل الفويس الموجود عندك
     }
 
     override fun getItemCount(): Int = messagesList.size

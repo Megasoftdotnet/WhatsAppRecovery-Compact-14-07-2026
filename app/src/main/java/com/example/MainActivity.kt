@@ -1,11 +1,14 @@
 package com.example.whatsapprecovery
 
+import android.app.AlertDialog
+import androidx.activity.result.ActivityResultLauncher
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.provider.Settings
@@ -63,6 +66,10 @@ class MainActivity : AppCompatActivity() {
 
     private var observationJob: Job? = null
 
+    private lateinit var pickAvatarLauncher: ActivityResultLauncher<String>
+
+    private var pendingAvatarChatName: String? = null
+
     private val mediaPermissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
@@ -102,7 +109,45 @@ class MainActivity : AppCompatActivity() {
         etCustomSyncInterval = findViewById(R.id.etCustomSyncInterval)
         setupSyncSpinner()
 
-// 1. ربط الأزرار من الـ XML
+        pickAvatarLauncher =
+            registerForActivityResult(
+                ActivityResultContracts.GetContent()
+            ) { uri: Uri? ->
+
+                val chatName =
+                    pendingAvatarChatName
+
+                if (
+                    uri != null &&
+                    chatName != null
+                ) {
+                    ChatAvatarStore.saveAvatar(
+                        context = this,
+                        chatName = chatName,
+                        imageUri = uri
+                    )
+
+                    senderAdapter.notifyDataSetChanged()
+                }
+
+                pendingAvatarChatName = null
+            }
+
+        //For import profile from contact
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CONTACTS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.READ_CONTACTS),
+                1001
+            )
+        }
+
+        // 1. ربط الأزرار من الـ XML
         val btnOpenAppNotifications = findViewById<Button>(R.id.btnOpenAppNotifications)
         val btnOpenAccessibility = findViewById<Button>(R.id.btnOpenAccessibility)
 
@@ -159,10 +204,14 @@ class MainActivity : AppCompatActivity() {
                 }
                 startActivity(intent)
             },
+
             onItemLongClick = { targetChat ->
                 showDeleteChatDialog(targetChat)
             }
         )
+        senderAdapter.onAvatarClick = { chatName ->
+            showAvatarOptions(chatName)
+        }
         recyclerView.adapter = senderAdapter
 
         // Initialize real-time search filtering engine
@@ -225,6 +274,37 @@ class MainActivity : AppCompatActivity() {
         updateMediaCount()
     }
 
+    private fun showAvatarOptions(
+        chatName: String
+    ) {
+        val options =
+            arrayOf(
+                "Choose photo",
+                "Remove custom photo"
+            )
+
+        AlertDialog.Builder(this)
+            .setTitle(chatName)
+            .setItems(options) { _, which ->
+
+                when (which) {
+                    0 -> {
+                        pendingAvatarChatName = chatName
+                        pickAvatarLauncher.launch("image/*")
+                    }
+
+                    1 -> {
+                        ChatAvatarStore.removeAvatar(
+                            context = this,
+                            chatName = chatName
+                        )
+
+                        senderAdapter.notifyDataSetChanged()
+                    }
+                }
+            }
+            .show()
+    }
 
     private val audioPermissionLauncher =
         registerForActivityResult(
