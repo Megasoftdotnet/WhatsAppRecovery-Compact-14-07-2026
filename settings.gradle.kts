@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WhatsApp Recovery"
+rootProject.name = "WhatsAppRecovery-Compact"
 include(":app")
  
