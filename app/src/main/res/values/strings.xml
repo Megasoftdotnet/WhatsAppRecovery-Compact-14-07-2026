@@ -2,5 +2,5 @@
     <string name="app_name">WhatsApp Recovery</string>
     <string name="last_message_preview">Last message preview</string>
     <string name="last_message_time">Last message time</string>
-    <string name="accessibility_description">WhatsApp Screen Reader to capture active chats.</string>
+    <string name="accessibility_description">Reads visible WhatsApp screens for recovery features and can tap Send only after the user confirms a voice-assistant message.</string>
 </resources>

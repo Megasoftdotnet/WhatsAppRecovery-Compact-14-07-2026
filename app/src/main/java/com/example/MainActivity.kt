@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
         val btnEnableFileAccess = findViewById<Button>(R.id.btnEnableFileAccess)
         btnOpenMediaFolder = findViewById(R.id.btnOpenMediaFolder)
         val btnSyncMedia = findViewById<Button>(R.id.btnSyncMedia)
+        val btnVoiceAssistant = findViewById<Button>(R.id.btnVoiceAssistant)
         val btnClearAllData = findViewById<Button>(R.id.btnClearAllData)
 
         spinnerSyncFrequency = findViewById(R.id.spinnerSyncFrequency)
@@ -178,6 +179,11 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Failed to open accessibility", Toast.LENGTH_SHORT).show()
 
             }
+        }
+
+        btnVoiceAssistant.setOnClickListener {
+            startActivity(Intent(this, VoiceAssistantActivity::class.java))
+            drawerLayout.closeDrawer(GravityCompat.START)
         }
 
         btnSyncMedia.setOnClickListener {
@@ -703,6 +709,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId == R.id.action_voice_assistant) {
+            startActivity(Intent(this, VoiceAssistantActivity::class.java))
+            return true
+        }
         if (item.itemId == R.id.action_sync_settings) {
             showSyncDialog()
             return true

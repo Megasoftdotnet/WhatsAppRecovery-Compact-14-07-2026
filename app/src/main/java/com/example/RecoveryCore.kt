@@ -431,6 +431,13 @@ class NotificationService : NotificationListenerService() {
         val mediaKind =
             detectMediaKindFromNotification(finalMessageText)
 
+        VoiceAssistantNotifier.announceIncoming(
+            context = applicationContext,
+            chatName = chatName,
+            messageText = finalMessageText,
+            mediaKind = mediaKind
+        )
+
         Log.d(
             TAG,
             "ðŸ“¨ WhatsApp notification received: " +
@@ -3250,6 +3257,11 @@ class WhatsAppAccessibilityService : AccessibilityService() {
         if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") return
 
         val rootNode = rootInActiveWindow ?: return
+
+        AccessibilityAutomation.handle(
+            context = applicationContext,
+            rootNode = rootNode
+        )
 
         val chatName = findChatName(rootNode, packageName)
 

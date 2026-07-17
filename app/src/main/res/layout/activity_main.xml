@@ -210,6 +210,15 @@
                 android:layout_marginBottom="8dp"/>
 
             <Button
+                android:id="@+id/btnVoiceAssistant"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:drawableStart="@drawable/ic_mic"
+                android:drawablePadding="8dp"
+                android:text="Lebanese Voice Assistant" />
+
+            <Button
                 android:id="@+id/btnSyncMedia"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

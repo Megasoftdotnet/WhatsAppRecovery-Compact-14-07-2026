@@ -2,6 +2,11 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_voice_assistant"
+        android:title="Voice Assistant"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/action_sync_settings"
         android:title="Sync Settings"
         app:showAsAction="never" />

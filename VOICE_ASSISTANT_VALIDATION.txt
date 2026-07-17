@@ -1,0 +1,18 @@
+VOICE ASSISTANT VALIDATION
+==========================
+Canonical input: WhatsAppRecovery-Compact-14-07-2026(1).zip
+Validation date: 2026-07-21
+
+PASS: 118 original files are byte-for-byte unchanged.
+PASS: changed existing files exactly match approved set (8 files).
+PASS: added files exactly match approved assistant set (6 files).
+PASS: parsed 32 Android XML files successfully.
+PASS: assistant activity registered; existing notification/accessibility services remain singular.
+PASS: all 9 VoiceAssistantActivity resource IDs exist.
+PASS: assistant DAO queries are unique; Room entities and database version (2) are unchanged.
+PASS: notification announcement and guarded send hooks each occur exactly once.
+PASS: 8 representative voice-command parser cases.
+PASS: scanned 17 Kotlin source/test files; no merge markers or package mismatches.
+
+LIMITATION
+Full Android Gradle compilation was not run because this execution environment does not contain Android SDK platform 36 or the project's Gradle distribution/dependency cache. The project should be opened in Android Studio and rebuilt there before installation.

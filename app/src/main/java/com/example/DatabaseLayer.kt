@@ -275,6 +275,52 @@ interface MessageDao {
         startTime: Long
     ): DeletedMessage?
 
+    @Query(
+        """
+        SELECT *
+        FROM deleted_messages
+        WHERE (
+            :sender IS NULL
+            OR LOWER(senderName) LIKE '%' || LOWER(:sender) || '%'
+        )
+        AND LOWER(senderName) NOT LIKE '%whatsapp%'
+        AND LOWER(senderName) NOT LIKE '%wa business%'
+        AND senderName NOT IN ('WhatsApp Media', 'New WhatsApp Media', 'Sent Media')
+        ORDER BY timestamp DESC
+        LIMIT 1
+        """
+    )
+    suspend fun getLatestMessageForAssistant(
+        sender: String?
+    ): DeletedMessage?
+
+    @Query(
+        """
+        SELECT *
+        FROM deleted_messages
+        WHERE (
+            UPPER(messageType) = 'VOICE'
+            OR UPPER(messageType) = 'AUDIO'
+            OR LOWER(messageType) = 'audiomessage'
+            OR LOWER(messageText) LIKE '%voice message%'
+            OR LOWER(messageText) LIKE '%voice note%'
+        )
+        AND mediaFilePath IS NOT NULL
+        AND (
+            :sender IS NULL
+            OR LOWER(senderName) LIKE '%' || LOWER(:sender) || '%'
+        )
+        AND LOWER(senderName) NOT LIKE '%whatsapp%'
+        AND LOWER(senderName) NOT LIKE '%wa business%'
+        AND senderName NOT IN ('WhatsApp Media', 'New WhatsApp Media', 'Sent Media')
+        ORDER BY timestamp DESC
+        LIMIT 1
+        """
+    )
+    suspend fun getLatestVoiceMessageForAssistant(
+        sender: String?
+    ): DeletedMessage?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPending(
         notification: PendingNotification

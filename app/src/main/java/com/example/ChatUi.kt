@@ -1,15 +1,23 @@
 ﻿package com.example.whatsapprecovery
 
-import android.content.Context
-import android.provider.ContactsContract
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.ContactsContract
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -31,14 +39,14 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import java.io.File
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /*
  * ============================================================
@@ -370,6 +378,15 @@ class SenderAdapter(
     ) {
         val chat = filteredChats[position]
 
+        bindAvatar(
+            holder = holder,
+            chatName = chat.senderName
+        )
+
+        holder.ivAvatar.setOnClickListener {
+            onAvatarClick?.invoke(chat.senderName)
+        }
+        /*
         val customAvatarFile =
             ChatAvatarStore.getAvatarFile(
                 context = holder.itemView.context,
@@ -390,7 +407,7 @@ class SenderAdapter(
         holder.ivAvatar.setOnClickListener {
             onAvatarClick?.invoke(chat.senderName)
         }
-
+        */
         /*
         val customAvatarFile =
             ChatAvatarStore.getAvatarFile(
@@ -417,7 +434,7 @@ class SenderAdapter(
                 )
             }
         }
-        */
+
 
         holder.ivAvatar.setOnClickListener {
             onAvatarClick?.invoke(chat.senderName)
@@ -428,6 +445,8 @@ class SenderAdapter(
                 context = holder.itemView.context,
                 contactName = chat.senderName
             )
+
+         */
         /*
         if (contactPhotoUri != null) {
             holder.ivAvatar.setImageURI(contactPhotoUri)
@@ -487,6 +506,110 @@ class SenderAdapter(
             onItemLongClick(chat)
             true
         }
+    }
+
+    private fun bindAvatar(
+        holder: SenderViewHolder,
+        chatName: String
+    ) {
+        val context =
+            holder.itemView.context
+
+        val customAvatarFile =
+            ChatAvatarStore.getAvatarFile(
+                context = context,
+                chatName = chatName
+            )
+
+        if (customAvatarFile != null) {
+            holder.ivAvatar.setImageURI(null)
+            holder.ivAvatar.setImageURI(
+                Uri.fromFile(customAvatarFile)
+            )
+            return
+        }
+
+        val contactPhotoUri =
+            findContactPhotoUri(
+                context = context,
+                contactName = chatName
+            )
+
+        if (contactPhotoUri != null) {
+            holder.ivAvatar.setImageURI(null)
+            holder.ivAvatar.setImageURI(contactPhotoUri)
+            return
+        }
+
+        holder.ivAvatar.setImageBitmap(
+            createLetterAvatarBitmap(
+                context = context,
+                name = chatName
+            )
+        )
+    }
+
+    private fun createLetterAvatarBitmap(
+        context: Context,
+        name: String
+    ): Bitmap {
+        val density =
+            context.resources.displayMetrics.density
+
+        val size =
+            (48 * density).toInt()
+
+        val bitmap =
+            Bitmap.createBitmap(
+                size,
+                size,
+                Bitmap.Config.ARGB_8888
+            )
+
+        val canvas =
+            Canvas(bitmap)
+
+        val backgroundPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(37, 211, 102)
+            }
+
+        canvas.drawCircle(
+            size / 2f,
+            size / 2f,
+            size / 2f,
+            backgroundPaint
+        )
+
+        val letter =
+            getAvatarLetter(name)
+
+        val textPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textAlign = Paint.Align.CENTER
+                textSize = size * 0.45f
+                typeface = Typeface.create(
+                    Typeface.DEFAULT,
+                    Typeface.BOLD
+                )
+            }
+
+        val textY =
+            size / 2f -
+                    (
+                            textPaint.descent() +
+                                    textPaint.ascent()
+                            ) / 2f
+
+        canvas.drawText(
+            letter,
+            size / 2f,
+            textY,
+            textPaint
+        )
+
+        return bitmap
     }
 
     private fun findContactPhotoUri(
@@ -615,30 +738,32 @@ class SenderAdapter(
      * The most recent message becomes the preview.
      */
 
-
     private fun collapseChatsBySender(
         chats: List<DeletedMessage>
     ): List<DeletedMessage> {
 
-        return chats
-            .groupBy { chat ->
+        val groupedChats: Map<String, List<DeletedMessage>> =
+            chats.groupBy { chat: DeletedMessage ->
                 getChatKeyForMessage(chat)
             }
+
+        return groupedChats
             .mapNotNull { (_, senderMessages) ->
 
                 val latestMessage =
-                    senderMessages.maxByOrNull {
-                        it.timestamp
+                    senderMessages.maxByOrNull { message ->
+                        message.timestamp
                     } ?: return@mapNotNull null
 
                 latestMessage.copy(
                     senderName = getChatNameForMessage(latestMessage)
                 )
             }
-            .sortedByDescending {
-                it.timestamp
+            .sortedByDescending { message ->
+                message.timestamp
             }
     }
+
 
     private fun getChatNameForGrouping(
         message: DeletedMessage
@@ -768,6 +893,15 @@ class MessageAdapter(
     private var currentlyPlayingPath: String? = null
     private var currentPlayingButton: ImageButton? = null
     private var currentPlaybackSpeed = 1.0f
+
+    private val mainHandler =
+        Handler(Looper.getMainLooper())
+
+    private var progressRunnable: Runnable? = null
+
+    private var currentWaveformView: VoiceWaveformView? = null
+
+    private var currentDurationView: TextView? = null
 
     override fun getItemViewType(position: Int): Int {
         val message = messagesList[position]
@@ -907,7 +1041,9 @@ class MessageAdapter(
                     layoutAudio = holder.layoutAudio,
                     btnPlay = holder.btnPlay,
                     btnSpeed = holder.btnSpeed,
-                    ivMedia = holder.ivMedia
+                    ivMedia = holder.ivMedia,
+                    voiceWaveform = holder.voiceWaveform,
+                    tvVoiceDuration = holder.tvVoiceDuration
                 )
 
                 holder.itemView.setOnLongClickListener {
@@ -936,7 +1072,9 @@ class MessageAdapter(
                     layoutAudio = holder.layoutAudio,
                     btnPlay = holder.btnPlay,
                     btnSpeed = holder.btnSpeed,
-                    ivMedia = holder.ivMedia
+                    ivMedia = holder.ivMedia,
+                    voiceWaveform = holder.voiceWaveform,
+                    tvVoiceDuration = holder.tvVoiceDuration
                 )
 
                 holder.itemView.setOnLongClickListener {
@@ -959,7 +1097,9 @@ class MessageAdapter(
         layoutAudio: LinearLayout,
         btnPlay: ImageButton,
         btnSpeed: TextView,
-        ivMedia: ImageView
+        ivMedia: ImageView,
+        voiceWaveform: VoiceWaveformView,
+        tvVoiceDuration: TextView
     ) {
         tvMessage.visibility = View.GONE
         layoutAudio.visibility = View.GONE
@@ -1010,6 +1150,38 @@ class MessageAdapter(
             ivMedia.visibility = View.GONE
             tvMessage.visibility = View.GONE
 
+            voiceWaveform.visibility = View.VISIBLE
+
+            voiceWaveform.setSeed(
+                message.mediaFilePath ?: message.messageText
+            )
+
+            if (
+                mediaPlayer?.isPlaying == true &&
+                currentlyPlayingPath == message.mediaFilePath
+            ) {
+                try {
+                    val player =
+                        mediaPlayer
+
+                    if (player != null) {
+                        val params =
+                            player.playbackParams
+
+                        params.speed =
+                            currentPlaybackSpeed
+
+                        player.playbackParams =
+                            params
+                    }
+                } catch (exception: Exception) {
+                    exception.printStackTrace()
+                }
+            }
+
+            tvVoiceDuration.text =
+                getAudioDurationText(message.mediaFilePath)
+
             val isThisVoicePlaying =
                 !message.mediaFilePath.isNullOrBlank() &&
                         currentlyPlayingPath == message.mediaFilePath &&
@@ -1054,7 +1226,12 @@ class MessageAdapter(
             }
 
             btnPlay.setOnClickListener {
-                playAudio(message.mediaFilePath, btnPlay)
+                playAudio(
+                    path = message.mediaFilePath,
+                    btnPlay = btnPlay,
+                    voiceWaveform = voiceWaveform,
+                    tvVoiceDuration = tvVoiceDuration
+                )
             }
 
             return
@@ -1180,7 +1357,9 @@ class MessageAdapter(
 
     private fun playAudio(
         path: String?,
-        btnPlay: ImageButton
+        btnPlay: ImageButton,
+        voiceWaveform: VoiceWaveformView,
+        tvVoiceDuration: TextView
     ) {
         val audioFile =
             path?.let {
@@ -1194,10 +1373,14 @@ class MessageAdapter(
         ) {
             currentlyPlayingPath = null
 
+            stopProgressUpdater()
+
             mediaPlayer?.release()
             mediaPlayer = null
 
             btnPlay.setImageResource(android.R.drawable.ic_media_play)
+            voiceWaveform.setProgress(0f)
+            tvVoiceDuration.text = "0:00"
 
             Toast.makeText(
                 btnPlay.context,
@@ -1208,7 +1391,182 @@ class MessageAdapter(
             return
         }
 
-        // كمل هون باقي كود تشغيل الفويس الموجود عندك
+        if (
+            currentlyPlayingPath == path &&
+            mediaPlayer?.isPlaying == true
+        ) {
+            mediaPlayer?.pause()
+            btnPlay.setImageResource(android.R.drawable.ic_media_play)
+            stopProgressUpdater()
+            return
+        }
+
+        mediaPlayer?.release()
+        mediaPlayer = null
+        currentPlayingButton?.setImageResource(android.R.drawable.ic_media_play)
+
+        val player =
+            MediaPlayer()
+
+        try {
+            player.setDataSource(audioFile.absolutePath)
+            player.prepare()
+
+            player.playbackParams =
+                player.playbackParams.setSpeed(currentPlaybackSpeed)
+
+            player.start()
+
+            mediaPlayer =
+                player
+
+            currentlyPlayingPath =
+                path
+
+            currentPlayingButton =
+                btnPlay
+
+            currentWaveformView =
+                voiceWaveform
+
+            currentDurationView =
+                tvVoiceDuration
+
+            btnPlay.setImageResource(android.R.drawable.ic_media_pause)
+
+            startProgressUpdater(
+                player = player,
+                voiceWaveform = voiceWaveform,
+                tvVoiceDuration = tvVoiceDuration
+            )
+
+            player.setOnCompletionListener {
+                stopProgressUpdater()
+
+                voiceWaveform.setProgress(0f)
+                tvVoiceDuration.text =
+                    formatDuration(player.duration)
+
+                btnPlay.setImageResource(android.R.drawable.ic_media_play)
+
+                currentlyPlayingPath = null
+                currentPlayingButton = null
+
+                player.release()
+
+                if (mediaPlayer == player) {
+                    mediaPlayer = null
+                }
+            }
+
+        } catch (exception: Exception) {
+            player.release()
+
+            mediaPlayer = null
+            currentlyPlayingPath = null
+
+            btnPlay.setImageResource(android.R.drawable.ic_media_play)
+            voiceWaveform.setProgress(0f)
+
+            Toast.makeText(
+                btnPlay.context,
+                "Could not play this voice file",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun startProgressUpdater(
+        player: MediaPlayer,
+        voiceWaveform: VoiceWaveformView,
+        tvVoiceDuration: TextView
+    ) {
+        stopProgressUpdater()
+
+        progressRunnable =
+            object : Runnable {
+                override fun run() {
+                    if (
+                        mediaPlayer == player &&
+                        player.duration > 0
+                    ) {
+                        val progress =
+                            player.currentPosition.toFloat() /
+                                    player.duration.toFloat()
+
+                        voiceWaveform.setProgress(progress)
+
+                        val remaining =
+                            player.duration - player.currentPosition
+
+                        tvVoiceDuration.text =
+                            formatDuration(remaining)
+                    }
+
+                    mainHandler.postDelayed(
+                        this,
+                        250L
+                    )
+                }
+            }
+
+        mainHandler.post(progressRunnable!!)
+    }
+
+    private fun stopProgressUpdater() {
+        progressRunnable?.let { runnable ->
+            mainHandler.removeCallbacks(runnable)
+        }
+
+        progressRunnable = null
+    }
+
+    private fun getAudioDurationText(
+        path: String?
+    ): String {
+        if (path.isNullOrBlank()) {
+            return "0:00"
+        }
+
+        return try {
+            val retriever =
+                MediaMetadataRetriever()
+
+            retriever.setDataSource(path)
+
+            val durationMs =
+                retriever
+                    .extractMetadata(
+                        MediaMetadataRetriever.METADATA_KEY_DURATION
+                    )
+                    ?.toLongOrNull()
+                    ?: 0L
+
+            retriever.release()
+
+            formatDuration(durationMs.toInt())
+
+        } catch (_: Exception) {
+            "0:00"
+        }
+    }
+
+    private fun formatDuration(
+        durationMs: Int
+    ): String {
+        val totalSeconds =
+            durationMs / 1000
+
+        val minutes =
+            totalSeconds / 60
+
+        val seconds =
+            totalSeconds % 60
+
+        return "%d:%02d".format(
+            minutes,
+            seconds
+        )
     }
 
     override fun getItemCount(): Int = messagesList.size
@@ -1218,8 +1576,15 @@ class MessageAdapter(
     }
 
     fun stopPlayer() {
+        stopProgressUpdater()
+
         mediaPlayer?.release()
         mediaPlayer = null
+
+        currentlyPlayingPath = null
+        currentPlayingButton = null
+        currentWaveformView = null
+        currentDurationView = null
     }
 
     // ðŸŒŸ ViewHolders
@@ -1250,6 +1615,12 @@ class MessageAdapter(
 
         val ivMedia: ImageView =
             itemView.findViewById(R.id.ivMedia)
+
+        val voiceWaveform: VoiceWaveformView =
+            itemView.findViewById(R.id.voiceWaveform)
+
+        val tvVoiceDuration: TextView =
+            itemView.findViewById(R.id.tvVoiceDuration)
     }
 
     class SentMessageHolder(
@@ -1276,7 +1647,14 @@ class MessageAdapter(
 
         val ivMedia: ImageView =
             itemView.findViewById(R.id.ivMedia)
+
+        val voiceWaveform: VoiceWaveformView =
+            itemView.findViewById(R.id.voiceWaveform)
+
+        val tvVoiceDuration: TextView =
+            itemView.findViewById(R.id.tvVoiceDuration)
     }
+
 }
 
 /*
@@ -1364,8 +1742,10 @@ private fun cleanChatGroupName(
 private fun removeInvisibleMarks(
     text: String
 ): String {
-    return text
-        .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
+    return text.replace(
+        Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"),
+        ""
+    )
 }
 
 data class ChatMessageGroup(
@@ -1430,4 +1810,3 @@ fun groupMessagesByChat(
             it.latestMessage.timestamp
         }
 }
-
