@@ -27,18 +27,9 @@
             android:id="@+id/tvWaveform"
             android:layout_width="120dp"
             android:layout_height="wrap_content"
-            android:text="▂▃▄▅▆▇▆▅▄▃▂▃▄▅▆"
             android:textColor="@android:color/white"
             android:textSize="18sp"
             android:singleLine="true" />
-
-        <TextView
-            android:id="@+id/tvVoiceDuration"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="0:00"
-            android:textColor="#DDDDDD"
-            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tvSenderName"
@@ -73,31 +64,51 @@
         <LinearLayout
             android:id="@+id/layoutAudio"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
+            android:layout_height="52dp"
             android:orientation="horizontal"
-            android:visibility="gone">
+            android:gravity="center_vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:background="@drawable/bg_audio_bubble">
 
             <ImageButton
                 android:id="@+id/btnPlay"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:background="@android:color/transparent"
-                android:contentDescription="Play voice message"
                 android:src="@android:drawable/ic_media_play"
-                app:tint="#FFFFFF" />
+                app:tint="#128C7E" />
 
-            <TextView
-                android:id="@+id/btnSpeed"
+            <com.example.whatsapprecovery.VoiceWaveformView
+                android:id="@+id/voiceWaveform"
+                android:layout_width="150dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp" />
+
+            <LinearLayout
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:padding="6dp"
-                android:text="1.0x"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:gravity="center">
+
+                <TextView
+                    android:id="@+id/tvVoiceDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0:00"
+                    android:textColor="#777777"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1.0x"
+                    android:textColor="#128C7E"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
         </LinearLayout>
 
